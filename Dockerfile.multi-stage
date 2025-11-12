@@ -1,0 +1,123 @@
+# Multi-stage Dockerfile for Promptzy
+# Builds all services in a single optimized image
+
+# Stage 1: Base image with common dependencies
+FROM node:18-alpine AS base
+RUN apk add --no-cache python3 py3-pip git
+WORKDIR /app
+
+# Stage 2: Build frontend
+FROM base AS frontend-builder
+COPY frontend/package*.json ./
+RUN npm ci --only=production
+COPY frontend/ ./
+RUN npm run build
+
+# Stage 3: Build backend
+FROM base AS backend-builder
+COPY backend/package*.json ./
+RUN npm ci --only=production
+COPY backend/ ./
+RUN npm run build
+
+# Stage 4: Python dependencies for model service
+FROM python:3.9-slim AS model-builder
+WORKDIR /app
+COPY model-service/requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Stage 5: LLM training dependencies
+FROM python:3.9-slim AS training-builder
+WORKDIR /app
+COPY llm-training/requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Stage 6: Final production image
+FROM node:18-alpine AS production
+
+# Install system dependencies
+RUN apk add --no-cache \
+    python3 \
+    py3-pip \
+    git \
+    curl \
+    postgresql-client \
+    redis \
+    nginx \
+    supervisor
+
+# Create app user
+RUN addgroup -g 1001 -S nodejs && \
+    adduser -S Promptzy -u 1001
+
+# Set working directory
+WORKDIR /app
+
+# Copy built applications
+COPY --from=frontend-builder --chown=Promptzy:nodejs /app/out ./frontend/out
+COPY --from=backend-builder --chown=Promptzy:nodejs /app/dist ./backend/dist
+COPY --from=backend-builder --chown=Promptzy:nodejs /app/node_modules ./backend/node_modules
+COPY --from=backend-builder --chown=Promptzy:nodejs /app/package*.json ./backend/
+
+# Copy model service
+COPY --from=model-builder --chown=Promptzy:nodejs /usr/local/lib/python3.9/site-packages /usr/local/lib/python3.9/site-packages
+COPY --from=model-builder --chown=Promptzy:nodejs /usr/local/bin /usr/local/bin
+COPY --chown=Promptzy:nodejs model-service/ ./model-service/
+
+# Copy training scripts
+COPY --from=training-builder --chown=Promptzy:nodejs /usr/local/lib/python3.9/site-packages /usr/local/lib/python3.9/site-packages
+COPY --chown=Promptzy:nodejs llm-training/ ./llm-training/
+
+# Copy configuration files
+COPY --chown=Promptzy:nodejs docker-compose.yml ./
+COPY --chown=Promptzy:nodejs nginx.conf /etc/nginx/nginx.conf
+COPY --chown=Promptzy:nodejs scripts/ ./scripts/
+COPY --chown=Promptzy:nodejs infra/ ./infra/
+
+# Create necessary directories
+RUN mkdir -p /app/logs /app/models /app/data /app/backups && \
+    chown -R Promptzy:nodejs /app
+
+# Copy startup scripts
+COPY --chown=Promptzy:nodejs scripts/docker-entrypoint.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD curl -f http://localhost:3000/health || exit 1
+
+# Expose ports
+EXPOSE 3000 3001 8000 80
+
+# Switch to non-root user
+USER Promptzy
+
+# Set environment variables
+ENV NODE_ENV=production
+ENV PORT=3000
+ENV MODEL_SERVICE_PORT=8000
+ENV BACKEND_PORT=3001
+
+# Labels
+LABEL maintainer="Promptzy Team <team@prompt.z>"
+LABEL version="1.0.0"
+LABEL description="Promptzy - AI-Powered Full-Stack Website Generator"
+
+# Build arguments
+ARG BUILD_DATE
+ARG VCS_REF
+ARG VERSION
+
+LABEL org.opencontainers.image.title="Promptzy"
+LABEL org.opencontainers.image.description="AI-Powered Full-Stack Website Generator"
+LABEL org.opencontainers.image.url="https://prompt.z"
+LABEL org.opencontainers.image.source="https://github.com/Promptzy/prompt.z"
+LABEL org.opencontainers.image.version=$VERSION
+LABEL org.opencontainers.image.created=$BUILD_DATE
+LABEL org.opencontainers.image.revision=$VCS_REF
+LABEL org.opencontainers.image.vendor="Promptzy"
+LABEL org.opencontainers.image.licenses="MIT"
+
+# Entry point
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
+CMD ["supervisord", "-c", "/etc/supervisor/conf.d/supervisord.conf"]

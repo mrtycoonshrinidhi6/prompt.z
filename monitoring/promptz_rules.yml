@@ -1,0 +1,178 @@
+groups:
+  - name: Promptzy.rules
+    rules:
+      # High Error Rate Alert
+      - alert: HighErrorRate
+        expr: rate(errors_total[5m]) > 0.1
+        for: 2m
+        labels:
+          severity: high
+          service: Promptzy
+        annotations:
+          summary: "High error rate detected"
+          description: "Error rate is {{ $value }} errors per second for the last 5 minutes"
+
+      # High Response Time Alert
+      - alert: HighResponseTime
+        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[5m])) > 5
+        for: 3m
+        labels:
+          severity: medium
+          service: Promptzy
+        annotations:
+          summary: "High response time detected"
+          description: "95th percentile response time is {{ $value }} seconds"
+
+      # Low Memory Alert
+      - alert: LowMemory
+        expr: system_memory_usage_bytes / (1024^3) < 1
+        for: 1m
+        labels:
+          severity: critical
+          service: Promptzy
+        annotations:
+          summary: "Low memory available"
+          description: "Available memory is {{ $value }} GB"
+
+      # High CPU Usage Alert
+      - alert: HighCPUUsage
+        expr: system_cpu_usage_percent > 80
+        for: 5m
+        labels:
+          severity: medium
+          service: Promptzy
+        annotations:
+          summary: "High CPU usage detected"
+          description: "CPU usage is {{ $value }}%"
+
+      # Model Queue Backlog Alert
+      - alert: ModelQueueBacklog
+        expr: model_queue_size > 100
+        for: 2m
+        labels:
+          severity: high
+          service: model-service
+        annotations:
+          summary: "Model request queue backlog"
+          description: "Model request queue has {{ $value }} pending requests"
+
+      # Service Down Alert
+      - alert: ServiceDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: Promptzy
+        annotations:
+          summary: "Service is down"
+          description: "{{ $labels.job }} service is down"
+
+      # High API Usage Alert
+      - alert: HighAPIUsage
+        expr: rate(api_calls_total[5m]) > 1000
+        for: 5m
+        labels:
+          severity: medium
+          service: Promptzy
+        annotations:
+          summary: "High API usage detected"
+          description: "API usage is {{ $value }} calls per second"
+
+      # Database Connection Issues
+      - alert: DatabaseConnectionIssues
+        expr: up{job="postgres-exporter"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: database
+        annotations:
+          summary: "Database connection issues"
+          description: "Cannot connect to PostgreSQL database"
+
+      # Redis Connection Issues
+      - alert: RedisConnectionIssues
+        expr: up{job="redis-exporter"} == 0
+        for: 1m
+        labels:
+          severity: high
+          service: redis
+        annotations:
+          summary: "Redis connection issues"
+          description: "Cannot connect to Redis"
+
+      # Disk Space Low
+      - alert: DiskSpaceLow
+        expr: (node_filesystem_avail_bytes / node_filesystem_size_bytes) < 0.1
+        for: 5m
+        labels:
+          severity: high
+          service: system
+        annotations:
+          summary: "Disk space is low"
+          description: "Disk space is {{ $value }}% available"
+
+      # GPU Memory High
+      - alert: GPUMemoryHigh
+        expr: nvidia_ml_py_memory_used_bytes / nvidia_ml_py_memory_total_bytes > 0.9
+        for: 2m
+        labels:
+          severity: medium
+          service: gpu
+        annotations:
+          summary: "GPU memory usage is high"
+          description: "GPU memory usage is {{ $value }}%"
+
+      # Rate Limit Exceeded
+      - alert: RateLimitExceeded
+        expr: increase(rate_limit_exceeded_total[5m]) > 10
+        for: 1m
+        labels:
+          severity: medium
+          service: Promptzy
+        annotations:
+          summary: "Rate limit exceeded frequently"
+          description: "Rate limit exceeded {{ $value }} times in the last 5 minutes"
+
+      # Security Events
+      - alert: SecurityEvent
+        expr: increase(security_events_total[5m]) > 5
+        for: 1m
+        labels:
+          severity: high
+          service: security
+        annotations:
+          summary: "Multiple security events detected"
+          description: "{{ $value }} security events in the last 5 minutes"
+
+      # Model Service Errors
+      - alert: ModelServiceErrors
+        expr: rate(model_requests_total{status="error"}[5m]) > 0.05
+        for: 2m
+        labels:
+          severity: high
+          service: model-service
+        annotations:
+          summary: "Model service error rate is high"
+          description: "Model service error rate is {{ $value }} errors per second"
+
+      # User Activity Spike
+      - alert: UserActivitySpike
+        expr: rate(user_actions_total[5m]) > 100
+        for: 5m
+        labels:
+          severity: low
+          service: Promptzy
+        annotations:
+          summary: "Unusual user activity spike"
+          description: "User activity is {{ $value }} actions per second"
+
+      # Project Generation Failures
+      - alert: ProjectGenerationFailures
+        expr: rate(projects_created_total{status="failed"}[5m]) > 0.1
+        for: 3m
+        labels:
+          severity: medium
+          service: Promptzy
+        annotations:
+          summary: "Project generation failure rate is high"
+          description: "Project generation failure rate is {{ $value }} failures per second"

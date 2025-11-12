@@ -1,0 +1,79 @@
+# config.yaml - CodeLlama 7B LoRA fine-tuning for 8GB GPU
+
+model:
+  name: "D:\\ollama\\models\\codellama-7b-instruct"  # Local model path
+  tokenizer_name: "D:\\ollama\\models\\codellama-7b-instruct"  # Local tokenizer path
+  max_length: 2048
+  trust_remote_code: true
+
+lora:
+  r: 16
+  lora_alpha: 32
+  lora_dropout: 0.1
+  target_modules: ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
+  bias: "none"
+  task_type: "CAUSAL_LM"
+
+training:
+  output_dir: "./checkpoints/codellama-7b-lora"
+  num_train_epochs: 3
+  per_device_train_batch_size: 2
+  per_device_eval_batch_size: 2
+  gradient_accumulation_steps: 4
+  learning_rate: 2e-4
+  weight_decay: 0.01
+  warmup_ratio: 0.03
+  lr_scheduler_type: "cosine"
+  logging_steps: 10
+  save_steps: 500
+  eval_steps: 100
+  evaluation_strategy: "steps"
+  save_strategy: "steps"
+  save_total_limit: 3
+  load_best_model_at_end: true
+  metric_for_best_model: "eval_loss"
+  greater_is_better: false
+  fp16: true
+  gradient_checkpointing: true
+  dataloader_num_workers: 4
+  remove_unused_columns: false
+  report_to: ["tensorboard", "wandb"]
+
+dataset:
+  train_file: "./data/processed/train.jsonl"
+  eval_file: "./data/processed/eval.jsonl"
+  max_train_samples: null
+  max_eval_samples: 500
+  streaming: false
+
+generation:
+  max_new_tokens: 256
+  temperature: 0.7
+  top_p: 0.9
+  top_k: 50
+  repetition_penalty: 1.1
+  do_sample: true
+
+evaluation:
+  metrics: ["perplexity", "exact_match", "code_bleu"]
+  eval_prompts:
+    - "Create a React component for a login form"
+    - "Write a Python function to calculate fibonacci numbers"
+    - "Generate a MongoDB schema for a blog post"
+    - "Create a REST API endpoint in Express.js"
+
+logging:
+  level: "INFO"
+  tensorboard_dir: "./logs/tensorboard"
+  wandb_project: "Promptzy-codellama-7b"
+  wandb_entity: null
+
+hardware:
+  use_cpu: false
+  mixed_precision: "fp16"
+  gpu_memory_fraction: 0.9
+  load_in_4bit: true
+  bnb_4bit_quant_type: "nf4"
+  bnb_4bit_compute_dtype: "float16"
+  bnb_4bit_use_double_quant: true
+  gradient_checkpointing: true

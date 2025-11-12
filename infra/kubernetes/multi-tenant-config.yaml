@@ -1,0 +1,119 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: multi-tenant-config
+  namespace: Promptzy
+data:
+  tenant-config.yaml: |
+    tenants:
+      - name: "enterprise-corp"
+        display_name: "Enterprise Corp"
+        tier: "enterprise"
+        quotas:
+          cpu: "8"
+          memory: "16Gi"
+          gpu: "2"
+          storage: "100Gi"
+          projects: 1000
+          api_calls_per_hour: 10000
+          concurrent_sandboxes: 10
+        features:
+          - multi_agent_generation
+          - sandbox_execution
+          - feedback_loop
+          - github_integration
+          - marketplace_plugins
+          - ai_pair_programmer
+          - enterprise_security
+        limits:
+          max_project_size: "1GB"
+          max_concurrent_users: 100
+          retention_days: 365
+      
+      - name: "startup-xyz"
+        display_name: "Startup XYZ"
+        tier: "pro"
+        quotas:
+          cpu: "4"
+          memory: "8Gi"
+          gpu: "1"
+          storage: "50Gi"
+          projects: 100
+          api_calls_per_hour: 5000
+          concurrent_sandboxes: 5
+        features:
+          - multi_agent_generation
+          - sandbox_execution
+          - feedback_loop
+          - github_integration
+        limits:
+          max_project_size: "500MB"
+          max_concurrent_users: 20
+          retention_days: 90
+      
+      - name: "individual-dev"
+        display_name: "Individual Developer"
+        tier: "free"
+        quotas:
+          cpu: "1"
+          memory: "2Gi"
+          gpu: "0"
+          storage: "10Gi"
+          projects: 10
+          api_calls_per_hour: 1000
+          concurrent_sandboxes: 2
+        features:
+          - basic_generation
+          - sandbox_execution
+        limits:
+          max_project_size: "100MB"
+          max_concurrent_users: 1
+          retention_days: 30
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: tenant-secrets
+  namespace: Promptzy
+type: Opaque
+data:
+  # Base64 encoded secrets for each tenant
+  enterprise-corp-api-key: <base64-encoded-key>
+  startup-xyz-api-key: <base64-encoded-key>
+  individual-dev-api-key: <base64-encoded-key>
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tenant-manager
+  namespace: Promptzy
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  namespace: Promptzy
+  name: tenant-manager-role
+rules:
+- apiGroups: [""]
+  resources: ["pods", "services", "configmaps", "secrets"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["apps"]
+  resources: ["deployments", "replicasets"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["autoscaling"]
+  resources: ["horizontalpodautoscalers"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tenant-manager-binding
+  namespace: Promptzy
+subjects:
+- kind: ServiceAccount
+  name: tenant-manager
+  namespace: Promptzy
+roleRef:
+  kind: Role
+  name: tenant-manager-role
+  apiGroup: rbac.authorization.k8s.io
